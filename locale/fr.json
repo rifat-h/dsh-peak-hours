@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Heures pleines DeepSeek",
+    "description": "Indique si les heures pleines de l'API DeepSeek sont actives, avec un compte à rebours avant le prochain changement de tarif."
+  }
+}

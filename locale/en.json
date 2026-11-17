@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DeepSeek peak hours",
+    "description": "Shows whether DeepSeek API peak hours are active, with a countdown to the next pricing switch."
+  }
+}

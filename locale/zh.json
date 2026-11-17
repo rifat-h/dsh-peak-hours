@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DeepSeek 高峰时段",
+    "description": "显示 DeepSeek API 是否处于高峰时段，并显示距离下次计价切换的倒计时。"
+  }
+}

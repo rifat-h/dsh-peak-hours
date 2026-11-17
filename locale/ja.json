@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DeepSeek ピーク時間",
+    "description": "DeepSeek API のピーク時間帯かどうかを表示し、次回の料金切り替えまでの残り時間を示します。"
+  }
+}

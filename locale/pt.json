@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Horários de pico da DeepSeek",
+    "description": "Mostra se o horário de pico da API DeepSeek está ativo, com contagem regressiva até a próxima troca de tarifa."
+  }
+}

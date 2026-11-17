@@ -1,0 +1,47 @@
+{
+  "name": "dsh-peak-hours",
+  "version": "1.0.0",
+  "description": "Status pill for the DSH Web UI that shows whether DeepSeek API peak pricing is active, with a countdown to the next peak/off-peak switch.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Rifath Hossain <rifath.h@hotmail.com>",
+  "homepage": "https://github.com/rifat-h/dsh-peak-hours#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rifat-h/dsh-peak-hours.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rifat-h/dsh-peak-hours/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "pricing",
+    "peak-hours",
+    "ui"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

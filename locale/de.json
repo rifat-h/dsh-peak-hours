@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DeepSeek-Stoßzeiten",
+    "description": "Zeigt an, ob die Stoßzeiten der DeepSeek-API aktiv sind, mit Countdown bis zum nächsten Tarifwechsel."
+  }
+}
