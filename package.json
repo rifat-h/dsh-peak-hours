@@ -1,7 +1,7 @@
 {
   "name": "dsh-peak-hours",
-  "version": "1.0.0",
-  "description": "Status pill for the DSH Web UI that shows whether DeepSeek API peak pricing is active, with a countdown to the next peak/off-peak switch.",
+  "version": "1.1.0",
+  "description": "Status pill for the DSH Web UI that shows whether DeepSeek API peak pricing is active, with a countdown to the next pricing switch. Draggable.",
   "type": "module",
   "license": "MIT",
   "author": "Rifath Hossain <rifath.h@hotmail.com>",

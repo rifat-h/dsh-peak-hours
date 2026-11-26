@@ -116,6 +116,77 @@ window.__ModuleLoader__.load({
       return t('dur.m', { m });
     }
 
+    // ---------------------------------------------------------------------
+    // Draggable placement
+    //
+    // The pill used to be pinned to the bottom-right corner. It now follows a
+    // position the user drags it to, remembered per browser in localStorage so
+    // the choice survives reloads. Storage is best-effort: a browser that
+    // refuses localStorage (private mode, quota) still gets a movable pill,
+    // it just falls back to the default corner on the next reload.
+    // ---------------------------------------------------------------------
+
+    /** localStorage key holding the saved pill position. */
+    const POSITION_KEY = 'dsh.peak-hours.position';
+    /** Corner inset, in CSS pixels, used for the default placement. */
+    const EDGE = 18;
+    /**
+     * Largest pixel delta still treated as a click rather than a drag, so a
+     * jittery press does not teleport the pill.
+     */
+    const CLICK_SLOP = 4;
+
+    /** Read the saved position, or null when absent, malformed, or unavailable. */
+    function loadPosition() {
+      try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(POSITION_KEY);
+        if (raw === null) return null;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed !== 'object' || parsed === null) return null;
+        const { x, y } = parsed;
+        if (typeof x !== 'number' || typeof y !== 'number') return null;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        return { x, y };
+      } catch (_storageUnavailable) {
+        return null;
+      }
+    }
+
+    /** Remember the pill position without making storage a startup dependency. */
+    function savePosition(position) {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        localStorage.setItem(POSITION_KEY, JSON.stringify(position));
+      } catch (_storageUnavailable) {
+        /* Private browsing or quota failure leaves the session usable. */
+      }
+    }
+
+    /** Forget the saved position so the pill returns to its default corner. */
+    function clearPosition() {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        localStorage.removeItem(POSITION_KEY);
+      } catch (_storageUnavailable) {
+        /* Ignore: the in-session position is reset either way. */
+      }
+    }
+
+    /**
+     * Clamp a pill box so it stays fully inside the viewport, with a margin so
+     * it never hugs the window edge flush against it.
+     */
+    function clampToViewport(box, width, height) {
+      const margin = EDGE;
+      const maxX = Math.max(margin, window.innerWidth - width - margin);
+      const maxY = Math.max(margin, window.innerHeight - height - margin);
+      return {
+        x: Math.min(Math.max(box.x, margin), maxX),
+        y: Math.min(Math.max(box.y, margin), maxY),
+      };
+    }
+
     /** The frame-wide status pill registered into `shell.overlay`. */
     function PeakHoursPill({ t }) {
       const [now, setNow] = React.useState(() => Date.now());
@@ -123,6 +194,132 @@ window.__ModuleLoader__.load({
         const timer = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(timer);
       }, []);
+
+      // The pill is measured after mount so the drag clamp knows its size.
+      const rootRef = React.useRef(null);
+      const [size, setSize] = React.useState({ width: 0, height: 0 });
+      // Position in viewport coordinates, or null while it still sits in its
+      // default corner (the corner is expressed in CSS so it tracks resizes).
+      const [position, setPosition] = React.useState(() => loadPosition());
+      // The position as of the last render, mirrored into a ref so the drag
+      // end handler can persist the final spot without reading a stale
+      // functional-updater argument.
+      const positionRef = React.useRef(position);
+      positionRef.current = position;
+      const [dragging, setDragging] = React.useState(false);
+      // Pointer bookkeeping for the drag in progress.
+      const dragRef = React.useRef(null);
+
+      React.useEffect(() => {
+        const element = rootRef.current;
+        if (!element) return undefined;
+        const measure = () => {
+          const rect = element.getBoundingClientRect();
+          setSize((previous) =>
+            previous.width === rect.width && previous.height === rect.height
+              ? previous
+              : { width: rect.width, height: rect.height },
+          );
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+      }, []);
+
+      // A position saved on a larger screen can sit outside a smaller one, so
+      // the saved position is re-clamped whenever the viewport changes.
+      React.useEffect(() => {
+        const onResize = () => {
+          setPosition((previous) => {
+            if (previous === null) return previous;
+            if (size.width === 0 || size.height === 0) return previous;
+            const clamped = clampToViewport(previous, size.width, size.height);
+            positionRef.current = clamped;
+            return clamped;
+          });
+        };
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+      }, [size.width, size.height]);
+
+      const beginDrag = (event) => {
+        // Ignore secondary buttons; the primary button drives the drag.
+        if (event.button !== 0) return;
+        const element = rootRef.current;
+        if (!element) return;
+        const rect = element.getBoundingClientRect();
+        const current = position ?? {
+          x: window.innerWidth - rect.width - EDGE,
+          y: window.innerHeight - rect.height - EDGE,
+        };
+        dragRef.current = {
+          pointerId: event.pointerId,
+          offsetX: event.clientX - current.x,
+          offsetY: event.clientY - current.y,
+          startX: event.clientX,
+          startY: event.clientY,
+          moved: false,
+        };
+        setDragging(true);
+        // Capture on the element so the drag survives the pointer leaving it.
+        if (event.pointerId !== undefined && element.setPointerCapture) {
+          try {
+            element.setPointerCapture(event.pointerId);
+          } catch (_captureUnavailable) {
+            /* Capture is an optimisation; the window listeners still track. */
+          }
+        }
+      };
+
+      const moveDrag = (event) => {
+        const drag = dragRef.current;
+        if (drag === null || drag.pointerId !== event.pointerId) return;
+        if (drag.moved === false) {
+          const deltaX = Math.abs(event.clientX - drag.startX);
+          const deltaY = Math.abs(event.clientY - drag.startY);
+          if (deltaX < CLICK_SLOP && deltaY < CLICK_SLOP) return;
+          drag.moved = true;
+        }
+        const width = size.width || rootRef.current?.getBoundingClientRect().width || 0;
+        const height = size.height || rootRef.current?.getBoundingClientRect().height || 0;
+        const next = clampToViewport(
+          { x: event.clientX - drag.offsetX, y: event.clientY - drag.offsetY },
+          width,
+          height,
+        );
+        // Keep the ref in step with the state so the end of the drag persists
+        // exactly the spot the pill was released at.
+        positionRef.current = next;
+        setPosition(next);
+      };
+
+      const endDrag = (event) => {
+        const drag = dragRef.current;
+        if (drag === null || drag.pointerId !== event.pointerId) return;
+        dragRef.current = null;
+        setDragging(false);
+        const element = rootRef.current;
+        if (element && element.releasePointerCapture && event.pointerId !== undefined) {
+          try {
+            element.releasePointerCapture(event.pointerId);
+          } catch (_captureUnavailable) {
+            /* The pointer may already have been released by the browser. */
+          }
+        }
+        // A press that never moved is a click, not a drag: leave the pill
+        // where it is instead of pinning it to the release point.
+        if (drag.moved === false) return;
+        const final = positionRef.current;
+        if (final !== null) savePosition(final);
+      };
+
+      // Double click restores the default corner and clears the saved spot.
+      const resetPosition = () => {
+        clearPosition();
+        positionRef.current = null;
+        setPosition(null);
+      };
 
       const state = pricingStateAt(now);
       const remaining = state.boundary - now;
@@ -142,23 +339,35 @@ window.__ModuleLoader__.load({
         calendarStale
           ? t('tip.calendarStale')
           : t('tip.calendar', { through: HOLIDAY_CALENDAR_THROUGH }),
+        t('tip.drag'),
       ].join('\n');
       // Amber while peak pricing applies, green while the 50% discount applies.
       const accent = state.peak
         ? 'var(--dsw-alias-state-warn-primary)'
         : 'var(--dsw-alias-state-success-primary)';
 
+      // The default corner is expressed in CSS; a dragged pill uses pixels.
+      const placement =
+        position === null
+          ? { right: EDGE, bottom: EDGE }
+          : { left: position.x, top: position.y };
+
       return h(
         'div',
         {
+          ref: rootRef,
           title: tooltip,
           'aria-label': `${t('brand')}: ${status}. ${
             state.peak ? t('nextOffPeak', { duration: countdown }) : t('nextPeak', { duration: countdown })
           }`,
+          onPointerDown: beginDrag,
+          onPointerMove: moveDrag,
+          onPointerUp: endDrag,
+          onPointerCancel: endDrag,
+          onDoubleClick: resetPosition,
           style: {
             position: 'fixed',
-            right: 18,
-            bottom: 18,
+            ...placement,
             zIndex: 1,
             pointerEvents: 'auto',
             display: 'flex',
@@ -168,11 +377,16 @@ window.__ModuleLoader__.load({
             borderRadius: 14,
             background: 'var(--dsw-alias-bg-layer-1)',
             border: '1px solid var(--dsw-alias-border-l1)',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)',
+            boxShadow: dragging
+              ? '0 12px 30px rgba(0, 0, 0, 0.32)'
+              : '0 8px 24px rgba(0, 0, 0, 0.22)',
             color: 'var(--dsw-alias-label-primary)',
             fontFamily: 'inherit',
             lineHeight: 1.35,
             userSelect: 'none',
+            cursor: dragging ? 'grabbing' : 'grab',
+            touchAction: 'none',
+            transition: dragging ? 'none' : 'box-shadow 150ms ease',
           },
         },
         h('span', {
@@ -266,6 +480,7 @@ window.__ModuleLoader__.load({
                 'tip.next': '下次切换：{time}（{zone}）。',
                 'tip.calendar': '已排除中国法定节假日，截至 {through}。',
                 'tip.calendarStale': '节假日日历已过期，中国法定节假日期间可能误判为高峰。',
+                'tip.drag': '拖动可移动挂件；双击恢复右下角默认位置。',
               },
               en: {
                 brand: 'DeepSeek API',
@@ -282,6 +497,7 @@ window.__ModuleLoader__.load({
                 'tip.next': 'Next switch: {time} {zone}.',
                 'tip.calendar': 'Chinese public holidays excluded through {through}.',
                 'tip.calendarStale': 'Holiday calendar is out of date; peak may be overestimated on Chinese public holidays.',
+                'tip.drag': 'Drag to move; double-click to return to the bottom-right corner.',
               },
               de: {
                 brand: 'DeepSeek API',
@@ -298,6 +514,7 @@ window.__ModuleLoader__.load({
                 'tip.next': 'Nächster Wechsel: {time} {zone}.',
                 'tip.calendar': 'Chinesische Feiertage bis {through} berücksichtigt.',
                 'tip.calendarStale': 'Feiertagskalender veraltet; an chinesischen Feiertagen kann die Stoßzeit falsch angezeigt werden.',
+                'tip.drag': 'Ziehen zum Verschieben; Doppelklick bringt es in die untere rechte Ecke zurück.',
               },
               es: {
                 brand: 'DeepSeek API',
@@ -314,6 +531,7 @@ window.__ModuleLoader__.load({
                 'tip.next': 'Próximo cambio: {time} {zone}.',
                 'tip.calendar': 'Festivos chinos excluidos hasta {through}.',
                 'tip.calendarStale': 'El calendario de festivos está desactualizado; en festivos chinos puede mostrarse horas punta por error.',
+                'tip.drag': 'Arrastra para mover; doble clic para volver a la esquina inferior derecha.',
               },
               fr: {
                 brand: 'DeepSeek API',
@@ -330,6 +548,7 @@ window.__ModuleLoader__.load({
                 'tip.next': 'Prochain changement : {time} {zone}.',
                 'tip.calendar': "Jours fériés chinois exclus jusqu'au {through}.",
                 'tip.calendarStale': 'Le calendrier des jours fériés est obsolète ; les heures pleines peuvent être affichées à tort pendant les jours fériés chinois.',
+                'tip.drag': 'Faites glisser pour déplacer ; double-cliquez pour revenir dans le coin inférieur droit.',
               },
               ja: {
                 brand: 'DeepSeek API',
@@ -346,6 +565,7 @@ window.__ModuleLoader__.load({
                 'tip.next': '次回切り替え：{time} {zone}。',
                 'tip.calendar': '中国の祝日は {through} まで反映済み。',
                 'tip.calendarStale': '祝日カレンダーが古いため、中国の祝日でもピークと表示される場合があります。',
+                'tip.drag': 'ドラッグで移動できます。ダブルクリックで右下の既定位置に戻ります。',
               },
               pt: {
                 brand: 'DeepSeek API',
@@ -362,6 +582,7 @@ window.__ModuleLoader__.load({
                 'tip.next': 'Próxima troca: {time} {zone}.',
                 'tip.calendar': 'Feriados chineses excluídos até {through}.',
                 'tip.calendarStale': 'O calendário de feriados está desatualizado; feriados chineses podem aparecer como pico.',
+                'tip.drag': 'Arraste para mover; clique duplo para voltar ao canto inferior direito.',
               },
               ru: {
                 brand: 'DeepSeek API',
@@ -378,6 +599,7 @@ window.__ModuleLoader__.load({
                 'tip.next': 'Следующее переключение: {time} {zone}.',
                 'tip.calendar': 'Китайские праздники учтены до {through}.',
                 'tip.calendarStale': 'Календарь праздников устарел; в китайские праздники возможна неверная индикация часов пик.',
+                'tip.drag': 'Перетащите, чтобы переместить; двойной щелчок вернёт виджет в правый нижний угол.',
               },
             }),
           'peak-hours: dictionaries',

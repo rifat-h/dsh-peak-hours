@@ -1,14 +1,16 @@
 # DeepSeek peak hours for DSH
 
-A small, always-visible status pill in the bottom-right corner of the DeepSeek
-Harness Web UI that answers one question: **is DeepSeek API peak pricing active
-right now?**
+A small, always-visible status pill in the DeepSeek Harness Web UI that answers
+one question: **is DeepSeek API peak pricing active right now?**
 
 - **Green** when off-peak pricing applies (50% of the peak rate).
 - **Amber** while peak hours are in effect.
 - A live countdown to the next peak ⇄ off-peak switch, in your local time.
 - Hover for a tooltip with the official rule, the applicable discount, and the
   next switch instant with your time zone.
+- **Draggable**: grab the pill and move it anywhere on the screen. Its position
+  is remembered in the browser, so it stays where you put it. Double-click to
+  send it back to the bottom-right corner.
 - Localized in English, 简体中文, Deutsch, Español, Français, 日本語, Português, Русский.
 - Renders through the frame-wide `shell.overlay` slot, so it stays visible on
   every page, including the welcome screen.
@@ -67,11 +69,25 @@ When the State Council publishes the next year's notice, add its weekday holiday
 dates to `CN_HOLIDAYS`, move `HOLIDAY_CALENDAR_THROUGH` forward, and bump the
 package version.
 
+## Moving the pill
+
+The pill starts in the bottom-right corner. Drag it anywhere you like; the
+position is stored in the browser's `localStorage` under `dsh.peak-hours.position`
+and restored on the next load. Double-click the pill to clear that spot and
+return it to the default corner.
+
+Storage is best-effort. A browser that refuses `localStorage` (private mode,
+storage quota exhausted) still gets a movable pill — it just starts from the
+default corner again after a reload.
+
+The pill is clamped to stay fully inside the viewport, and a saved position is
+re-clamped when the window is resized, so it never ends up off-screen.
+
 ## Package layout
 
 - `index.js` — Host half; the bundle row is what publishes the Client module.
-- `client.js` — the `shell.overlay` pill, the peak/off-peak rule, and the
-  localized dictionaries.
+- `client.js` — the `shell.overlay` pill, the peak/off-peak rule, the
+  drag-to-move placement, and the localized dictionaries.
 - `cordis.patch.yml` — inserts the Loader row.
 - `locale/*.json` — plugin title/description shown in the market and settings
   (8 locales).
@@ -88,12 +104,13 @@ MIT © Rifath Hossain
 
 # DeepSeek 高峰时段（中文）
 
-在 DeepSeek Harness Web 界面右下角常驻一个小状态挂件，用来回答一个问题：**当前是否处于 DeepSeek API 高峰时段？**
+在 DeepSeek Harness Web 界面常驻一个小状态挂件，用来回答一个问题：**当前是否处于 DeepSeek API 高峰时段？**
 
 - **绿色**：低峰时段（价格为高峰的 50%）。
 - **琥珀色**：高峰时段。
 - 显示距离下次高峰/低峰切换的倒计时（按本地时区）。
 - 鼠标悬停可查看官方规则、折扣说明与下次切换时刻。
+- **可拖动**：按住挂件拖到任意位置，位置会记住；双击可回到右下角默认位置。
 - 支持简体中文、English、Deutsch、Español、Français、日本語、Português、Русский。
 - 通过 `shell.overlay` 槽位渲染，任何页面（包括欢迎页）都可见。
 
